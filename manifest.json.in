@@ -1,0 +1,57 @@
+{
+  "manifest_version": 1,
+  "id": "pangolin",
+  "i18n": {
+    "default": {"name": "Pangolin", "description": "Connect OneKVM to a Pangolin site with the Newt userspace connector."},
+    "zh": {"name": "Pangolin", "description": "用 Newt 用户态连接器把 OneKVM 接到 Pangolin 站点。"},
+    "zh-TW": {"name": "Pangolin", "description": "用 Newt 用戶態連接器把 OneKVM 接到 Pangolin 站點。"}
+  },
+  "version": "@VERSION@",
+  "api_version": 2,
+  "architecture": "@ARCH@",
+  "kind": "service",
+  "author": "OneKVM",
+  "homepage": "https://github.com/onekvm/onekvm-extension-pangolin",
+  "entrypoint": "bin/onekvm-pangolin-controller",
+  "permissions": ["network"],
+  "capabilities": [],
+  "services": [{
+    "id": "newt",
+    "i18n": {
+      "default": {"name": "Newt", "description": "Pangolin userspace WireGuard site connector."},
+      "zh": {"name": "Newt", "description": "Pangolin 用户态 WireGuard 站点连接器。"},
+      "zh-TW": {"name": "Newt", "description": "Pangolin 用戶態 WireGuard 站點連接器。"}
+    }
+  }],
+  "icon": {"source": "lucide", "name": "shield"},
+  "page": {"title": "Pangolin", "renderer": "vue", "entrypoint": "web/page.js", "icon": {"source": "lucide", "name": "shield"}},
+  "controller": {"runtime": "executable", "entrypoint": "bin/onekvm-pangolin-controller", "arguments": ["--controller"], "timeout_seconds": 5},
+  "methods": {"status": {}},
+  "settings_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["service_enabled", "endpoint", "newt_id", "newt_secret"],
+    "properties": {
+      "service_enabled": {
+        "type": "boolean", "title": "Pangolin Newt", "default": true,
+        "i18n": {"default": "Pangolin Newt", "zh": "Pangolin Newt", "zh-TW": "Pangolin Newt"}
+      },
+      "endpoint": {
+        "type": "string", "format": "address", "title": "Pangolin URL", "default": "", "maxLength": 2048,
+        "i18n": {"default": "Pangolin URL", "zh": "Pangolin URL", "zh-TW": "Pangolin URL"}
+      },
+      "newt_id": {
+        "type": "string", "title": "Newt ID", "default": "", "maxLength": 256,
+        "i18n": {"default": "Newt ID", "zh": "Newt ID", "zh-TW": "Newt ID"}
+      },
+      "newt_secret": {
+        "type": "string", "format": "password", "title": "Newt secret", "default": "", "maxLength": 4096,
+        "i18n": {"default": "Newt secret", "zh": "Newt 密钥", "zh-TW": "Newt 密鑰"}
+      }
+    }
+  },
+  "secret_fields": ["/newt_secret"],
+  "memory_budget": "24M",
+  "resource_limits": {"memory_max": "48M", "cpu_quota": "40%", "tasks_max": 64, "limit_nofile": 1024},
+  "healthcheck": {"type": "exec", "command": ["bin/onekvm-pangolin-controller", "--health"], "timeout_seconds": 5}
+}
