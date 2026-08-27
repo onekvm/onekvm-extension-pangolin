@@ -101,6 +101,7 @@
       .pg-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px 22px; }
       .pg-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 13px; }
       .pg-value, .pg-settings > label, .pg-grid > label { display: grid; gap: 7px; min-width: 0; }
+      .pg-settings > label.pg-switch, .pg-grid > label.pg-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
       .pg-value code { overflow-wrap: anywhere; color: var(--n-text-color-1, #e5e7eb); font-family: var(--onekvm-font-mono, ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace); font-size: 13px; font-feature-settings: "tnum" 1, "zero" 1; font-variant-numeric: tabular-nums slashed-zero; font-weight: 500; line-height: 1.5; }
       .pg-value small, .pg-settings small, .pg-muted { color: var(--n-text-color-3, #888); }
       .pg-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
