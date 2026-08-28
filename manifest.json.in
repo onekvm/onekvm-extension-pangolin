@@ -2,9 +2,9 @@
   "manifest_version": 1,
   "id": "pangolin",
   "i18n": {
-    "default": {"name": "Pangolin", "description": "Connect OneKVM to a Pangolin site with the Newt userspace connector."},
-    "zh": {"name": "Pangolin", "description": "用 Newt 用户态连接器把 OneKVM 接到 Pangolin 站点。"},
-    "zh-TW": {"name": "Pangolin", "description": "用 Newt 用戶態連接器把 OneKVM 接到 Pangolin 站點。"}
+    "default": {"name": "Pangolin", "description": "Join a Pangolin site with Newt."},
+    "zh": {"name": "Pangolin", "description": "用 Newt 接入 Pangolin 站点。"},
+    "zh-TW": {"name": "Pangolin", "description": "用 Newt 接入 Pangolin 站點。"}
   },
   "version": "@VERSION@",
   "api_version": 2,
@@ -23,8 +23,8 @@
       "zh-TW": {"name": "Newt", "description": "Pangolin 用戶態 WireGuard 站點連接器。"}
     }
   }],
-  "icon": {"source": "lucide", "name": "shield"},
-  "page": {"title": "Pangolin", "renderer": "vue", "entrypoint": "web/page.js", "icon": {"source": "lucide", "name": "shield"}},
+  "icon": {"source": "custom", "path": "web/logo.svg"},
+  "page": {"title": "Pangolin", "renderer": "vue", "entrypoint": "web/page.js", "icon": {"source": "custom", "path": "web/logo.svg"}},
   "controller": {"runtime": "executable", "entrypoint": "bin/onekvm-pangolin-controller", "arguments": ["--controller"], "timeout_seconds": 5},
   "methods": {"status": {}},
   "settings_schema": {
