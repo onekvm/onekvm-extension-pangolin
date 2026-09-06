@@ -36,14 +36,16 @@ ONEKVM_EXTENSION_ID = "pangolin"
 ONEKVM_EXTENSION_API_VERSION = "2"
 ONEKVM_EXTENSION_MANIFEST_TEMPLATE = "${S}/manifest.json.in"
 
-PACKAGES = "${PN}-dbg ${PN}-runtime ${PN}"
+PACKAGES = "${PN}-dbg newt ${PN}"
 FILES:${PN} = "\
     ${ONEKVM_EXTENSION_ROOT}/bin/onekvm-pangolin-controller \
     ${ONEKVM_EXTENSION_ROOT}/manifest.json \
     ${ONEKVM_EXTENSION_ROOT}/web \
 "
-FILES:${PN}-runtime = "${ONEKVM_EXTENSION_ROOT}/bin/newt"
-RDEPENDS:${PN} += "${PN}-runtime (= ${EXTENDPKGV})"
+FILES:newt = "${ONEKVM_EXTENSION_ROOT}/bin/newt"
+RDEPENDS:${PN} += "newt"
+RREPLACES:newt += "${PN}-runtime (<= 1.0.0-r0)"
+RCONFLICTS:newt += "${PN}-runtime (<= 1.0.0-r0)"
 
 do_compile() {
     install -d ${B}/bin
