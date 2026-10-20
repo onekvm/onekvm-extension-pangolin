@@ -10,8 +10,8 @@
 ## 安装与启用
 
 ```sh
-onekvm-plugin-manager enable pangolin
-onekvm-plugin-manager disable pangolin
+onekvm-extension enable pangolin
+onekvm-extension disable pangolin
 ```
 
 ## 许可证

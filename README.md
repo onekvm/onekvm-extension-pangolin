@@ -10,8 +10,8 @@ Run Pangolin Newt on this KVM. This is the site connector only; the Pangolin con
 ## Install and enable
 
 ```sh
-onekvm-plugin-manager enable pangolin
-onekvm-plugin-manager disable pangolin
+onekvm-extension enable pangolin
+onekvm-extension disable pangolin
 ```
 
 ## License
