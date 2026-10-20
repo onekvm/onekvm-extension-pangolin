@@ -141,13 +141,9 @@ bool OptionalInt(json_object *root, const char *name, int &output) {
 }
 
 std::string Executable(std::string_view name) {
-  std::vector<char> buffer(4096);
-  const ssize_t length =
-      readlink("/proc/self/exe", buffer.data(), buffer.size() - 1);
-  if (length <= 0)
-    return "bin/" + std::string(name);
-  buffer[static_cast<std::size_t>(length)] = '\0';
-  return (std::filesystem::path(buffer.data()).parent_path() / name).string();
+  if (name == "newt")
+    return EnvironmentPath("ONEKVM_NEWT", "/usr/bin/newt");
+  return std::string(name);
 }
 
 [[noreturn]] void Exec(std::vector<std::string> arguments) {
@@ -261,6 +257,8 @@ struct Settings {
   std::string endpoint;
   std::string newt_id;
   std::string newt_secret;
+  bool use_custom_config = false;
+  std::string custom_config;
 };
 
 bool LoadSettings(bool allow_missing, Settings &settings, std::string &error) {
@@ -277,10 +275,13 @@ bool LoadSettings(bool allow_missing, Settings &settings, std::string &error) {
       OptionalBool(root, "service_enabled", settings.service_enabled) &&
       OptionalString(root, "endpoint", settings.endpoint) &&
       OptionalString(root, "newt_id", settings.newt_id) &&
-      OptionalString(root, "newt_secret", settings.newt_secret);
+      OptionalString(root, "newt_secret", settings.newt_secret) &&
+      OptionalBool(root, "use_custom_config", settings.use_custom_config) &&
+      OptionalString(root, "custom_config", settings.custom_config);
   json_object_put(root);
   if (!valid || settings.endpoint.size() > 2048 ||
-      settings.newt_id.size() > 256 || settings.newt_secret.size() > 4096) {
+      settings.newt_id.size() > 256 || settings.newt_secret.size() > 4096 ||
+      settings.custom_config.size() > 4096) {
     error = "invalid Pangolin settings";
     return false;
   }
@@ -288,8 +289,12 @@ bool LoadSettings(bool allow_missing, Settings &settings, std::string &error) {
 }
 
 bool Ready(const Settings &settings) {
-  return settings.service_enabled && !settings.endpoint.empty() &&
-         !settings.newt_id.empty() && !settings.newt_secret.empty();
+  if (!settings.service_enabled)
+    return false;
+  if (settings.use_custom_config)
+    return !settings.custom_config.empty();
+  return !settings.endpoint.empty() && !settings.newt_id.empty() &&
+         !settings.newt_secret.empty();
 }
 
 void PrintStatus(const Settings &settings) {
@@ -311,7 +316,9 @@ void PrintStatus(const Settings &settings) {
   json_object_put(plan);
 }
 
-int Start(const Settings &settings, const std::string &data, std::string &error) {
+std::string EffectiveConfig(const Settings &settings) {
+  if (settings.use_custom_config)
+    return settings.custom_config;
   json_object *root = json_object_new_object();
   json_object_object_add(root, "endpoint",
                          json_object_new_string(settings.endpoint.c_str()));
@@ -321,8 +328,13 @@ int Start(const Settings &settings, const std::string &data, std::string &error)
                          json_object_new_string(settings.newt_secret.c_str()));
   const char *rendered =
       json_object_to_json_string_ext(root, JSON_C_TO_STRING_PLAIN);
-  const std::string config = rendered != nullptr ? rendered : "{}";
+  const std::string generated = rendered != nullptr ? rendered : "{}";
   json_object_put(root);
+  return generated;
+}
+
+int Start(const Settings &settings, const std::string &data, std::string &error) {
+  const std::string config = EffectiveConfig(settings);
   const std::string config_path = data + "/config.json";
   const std::string health_path = data + "/healthy";
   if (!WriteSecret(config_path, config, error))
@@ -364,14 +376,33 @@ bool Controller(std::string &error) {
     const std::string method =
         method_valid ? json_object_get_string(method_value) : "";
     json_object_put(root);
-    if (method != "status") {
+    if (method != "status" && method != "config") {
       error = "unknown public method " + method;
       return false;
     }
     Settings settings;
     if (!LoadSettings(true, settings, error))
       return false;
-    PrintStatus(settings);
+    if (method == "config") {
+      json_object *response = json_object_new_object();
+      json_object_object_add(response, "filename",
+                             json_object_new_string("config.json"));
+      json_object_object_add(
+          response, "content",
+          json_object_new_string(EffectiveConfig(settings).c_str()));
+      json_object_object_add(
+          response, "custom",
+          json_object_new_boolean(settings.use_custom_config));
+      json_object *plan = json_object_new_object();
+      json_object_object_add(plan, "actions", json_object_new_array());
+      json_object_object_add(plan, "response", response);
+      std::cout << json_object_to_json_string_ext(plan, JSON_C_TO_STRING_PLAIN)
+                << '\n'
+                << std::flush;
+      json_object_put(plan);
+    } else {
+      PrintStatus(settings);
+    }
     return true;
   }
   json_object_put(root);

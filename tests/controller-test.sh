@@ -19,7 +19,9 @@ cat >"$test_root/bin/newt" <<'EOF'
 printf '%s\n' "$@" >"$ONEKVM_EXTENSION_DATA/args"
 EOF
 chmod 0755 "$test_root/bin/newt"
-ONEKVM_EXTENSION_CONFIG="$test_root/config" ONEKVM_EXTENSION_DATA="$test_root/data" "$test_root/bin/onekvm-pangolin-controller" --run
+ONEKVM_EXTENSION_CONFIG="$test_root/config" ONEKVM_EXTENSION_DATA="$test_root/data" \
+ONEKVM_NEWT="$test_root/bin/newt" \
+    "$test_root/bin/onekvm-pangolin-controller" --run
 grep -q -- "--config-file" "$test_root/data/args"
 grep -q 'pangolin.example.com' "$test_root/data/config.json"
 grep -q '"id":"site1"' "$test_root/data/config.json"
