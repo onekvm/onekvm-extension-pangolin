@@ -30,7 +30,7 @@
   "settings_schema": {
     "type": "object",
     "additionalProperties": false,
-    "required": ["service_enabled", "endpoint", "newt_id", "newt_secret"],
+    "required": ["service_enabled"],
     "properties": {
       "service_enabled": {
         "type": "boolean", "title": "Pangolin Newt", "default": true,
