@@ -11,7 +11,10 @@ printf '%s\n' '{"service_enabled":true,"endpoint":"https://pangolin.example.com"
 printf '%s' '{"event":"enable","extension_id":"pangolin","enabled":true}' | run | grep -q '"name":"newt"'
 printf '%s' '{"event":"disable","extension_id":"pangolin","enabled":false}' | run | grep -q '"type":"remove_all"'
 printf '%s' '{"event":"invoke","extension_id":"pangolin","enabled":true,"method":"status"}' | run | grep -q '"ready":true'
-ONEKVM_EXTENSION_CONFIG="$test_root/config" "$binary" --health
+if ONEKVM_EXTENSION_CONFIG="$test_root/config" "$binary" --health; then
+  echo "configured service reported healthy without a client" >&2
+  exit 1
+fi
 mkdir -p "$test_root/bin"
 cp "$binary" "$test_root/bin/onekvm-pangolin-controller"
 cat >"$test_root/bin/newt" <<'EOF'

@@ -39,6 +39,12 @@ std::string DataPath() {
                          "/data/onekvm/extensions/pangolin");
 }
 
+std::string RuntimePath() {
+  const auto config = std::filesystem::path(ConfigPath()).parent_path();
+  return EnvironmentPath("ONEKVM_EXTENSION_SOCKET", (config / "sockets").string()) +
+         "/runtime";
+}
+
 bool ReadFile(const std::string &path, bool allow_missing, std::string &data,
               std::string &error) {
   std::ifstream input(path, std::ios::binary);
@@ -158,12 +164,52 @@ std::string Executable(std::string_view name) {
   std::_Exit(127);
 }
 
+bool PrepareDirectory(const std::string &path, mode_t mode, std::string &error) {
+  std::error_code filesystem_error;
+  std::filesystem::create_directories(path, filesystem_error);
+  if (filesystem_error) {
+    error = "create directory " + path + ": " + filesystem_error.message();
+    return false;
+  }
+  const int fd = open(path.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  if (fd < 0) {
+    error = "open directory " + path + ": " + std::strerror(errno);
+    return false;
+  }
+  struct stat status {};
+  const bool ready = fstat(fd, &status) == 0 &&
+                     ((status.st_mode & 07777) == mode || fchmod(fd, mode) == 0);
+  if (!ready)
+    error = "set directory permissions " + path + ": " + std::strerror(errno);
+  close(fd);
+  return ready;
+}
+
 bool WriteSecret(const std::string &path, const std::string &data,
                  std::string &error) {
-  const int fd =
-      open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+  struct stat status {};
+  if (lstat(path.c_str(), &status) == 0) {
+    if (!S_ISREG(status.st_mode)) {
+      error = "not a regular file: " + path;
+      return false;
+    }
+    if ((status.st_mode & 07777) == 0600 &&
+        status.st_size == static_cast<off_t>(data.size())) {
+      std::string existing;
+      if (!ReadFile(path, false, existing, error))
+        return false;
+      if (existing == data)
+        return true;
+    }
+  } else if (errno != ENOENT) {
+    error = "inspect " + path + ": " + std::strerror(errno);
+    return false;
+  }
+
+  std::string temporary = path + ".XXXXXX";
+  const int fd = mkostemp(temporary.data(), O_CLOEXEC);
   if (fd < 0) {
-    error = "open " + path + ": " + std::strerror(errno);
+    error = "create temporary file for " + path + ": " + std::strerror(errno);
     return false;
   }
   std::string_view remaining(data);
@@ -173,16 +219,18 @@ bool WriteSecret(const std::string &path, const std::string &data,
       continue;
     if (written <= 0) {
       error = "write " + path + ": " + std::strerror(errno);
-      close(fd);
-      return false;
+      break;
     }
     remaining.remove_prefix(static_cast<std::size_t>(written));
   }
-  if (close(fd) != 0) {
-    error = "close " + path + ": " + std::strerror(errno);
-    return false;
+  const int closed = close(fd);
+  if (remaining.empty()) {
+    if (closed == 0 && rename(temporary.c_str(), path.c_str()) == 0)
+      return true;
+    error = "replace " + path + ": " + std::strerror(errno);
   }
-  return true;
+  unlink(temporary.c_str());
+  return false;
 }
 
 std::string EscapeQuoted(std::string_view input) {
@@ -297,10 +345,37 @@ bool Ready(const Settings &settings) {
          !settings.newt_secret.empty();
 }
 
+bool ServiceRunning() {
+  // The helper puts its command processes and each supervised service in
+  // separate cgroups. Check the executable as well as cgroup membership:
+  // the controller may still be preparing files or about to exit.
+  constexpr auto service = "newt";
+  const auto executable = Executable("newt");
+  std::ifstream groups("/proc/self/cgroup");
+  std::string line;
+  if (!std::getline(groups, line) || line.compare(0, 4, "0::/") != 0)
+    return false;
+  const std::filesystem::path supervisor = line.substr(4);
+  if (supervisor.filename() != "supervisor")
+    return false;
+  const auto group = "/sys/fs/cgroup" / supervisor.parent_path();
+  std::ifstream processes(group / "instances" / service / "cgroup.procs");
+  unsigned pid;
+  while (processes >> pid) {
+    std::error_code error;
+    if (std::filesystem::equivalent("/proc/" + std::to_string(pid) + "/exe",
+                                    executable, error))
+      return true;
+  }
+  return false;
+}
+
 void PrintStatus(const Settings &settings) {
   json_object *response = json_object_new_object();
   json_object_object_add(response, "ready",
                          json_object_new_boolean(Ready(settings)));
+  json_object_object_add(response, "running",
+                         json_object_new_boolean(Ready(settings) && ServiceRunning()));
   json_object_object_add(response, "serviceEnabled",
                          json_object_new_boolean(settings.service_enabled));
   json_object_object_add(response, "endpoint",
@@ -333,11 +408,22 @@ std::string EffectiveConfig(const Settings &settings) {
   return generated;
 }
 
+bool PrepareConfig(const Settings &settings, const std::string &data,
+                   std::string &error) {
+  return WriteSecret(data + "/config.json", EffectiveConfig(settings), error);
+}
+
 int Start(const Settings &settings, const std::string &data, std::string &error) {
-  const std::string config = EffectiveConfig(settings);
   const std::string config_path = data + "/config.json";
-  const std::string health_path = data + "/healthy";
-  if (!WriteSecret(config_path, config, error))
+  const std::string runtime = RuntimePath();
+  if (!PrepareDirectory(runtime, 0700, error))
+    return 1;
+  const std::string health_path = runtime + "/healthy";
+  if (unlink(health_path.c_str()) != 0 && errno != ENOENT) {
+    error = "clear " + health_path + ": " + std::strerror(errno);
+    return 1;
+  }
+  if (!PrepareConfig(settings, data, error))
     return 1;
   Exec({Executable("newt"), "--config-file", config_path, "--health-file",
         health_path, "--log-level", "INFO"});
@@ -418,6 +504,12 @@ bool Controller(std::string &error) {
     PrintStop();
     return true;
   }
+  if (event == "enable" || event == "config_changed") {
+    const auto data = DataPath();
+    if (!PrepareDirectory(data, 0750, error) ||
+        !PrepareConfig(settings, data, error))
+      return false;
+  }
   PrintStart(event == "config_changed");
   return true;
 }
@@ -431,17 +523,8 @@ int Run(std::string &error) {
     return 1;
   }
   const std::string data = DataPath();
-  std::error_code filesystem_error;
-  std::filesystem::create_directories(data, filesystem_error);
-  if (filesystem_error) {
-    error = "create data directory: " + filesystem_error.message();
+  if (!PrepareDirectory(data, 0750, error))
     return 1;
-  }
-  if (chmod(data.c_str(), 0750) != 0) {
-    error = "set data directory permissions: " +
-            std::string(std::strerror(errno));
-    return 1;
-  }
   return Start(settings, data, error);
 }
 
@@ -454,7 +537,12 @@ int main(int argc, char **argv) {
     result = Controller(error) ? 0 : 1;
   } else if (argc == 2 && std::string_view(argv[1]) == "--health") {
     Settings settings;
-    result = LoadSettings(true, settings, error) ? 0 : 1;
+    if (LoadSettings(true, settings, error)) {
+      if (!Ready(settings) || ServiceRunning())
+        result = 0;
+      else
+        error = "newt is not running";
+    }
   } else if (argc == 2 && std::string_view(argv[1]) == "--run") {
     result = Run(error);
   } else {
