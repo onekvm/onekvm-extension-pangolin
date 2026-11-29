@@ -13,7 +13,7 @@
   "author": "OneKVM",
   "homepage": "https://github.com/onekvm/onekvm-extension-pangolin",
   "entrypoint": "bin/onekvm-pangolin-controller",
-  "permissions": ["network"],
+  "permissions": ["network", "network-info"],
   "capabilities": [],
   "services": [{
     "id": "newt",
