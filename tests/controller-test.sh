@@ -3,7 +3,8 @@ set -eu
 binary=$1
 test_root=${TMPDIR:-/tmp}/onekvm-pangolin-$$
 trap 'rm -rf "$test_root"' EXIT HUP INT TERM
-mkdir -p "$test_root/config" "$test_root/data"
+mkdir -p "$test_root/config" "$test_root/data" "$test_root/sockets"
+export ONEKVM_EXTENSION_SOCKET="$test_root/sockets"
 printf '%s\n' '{"service_enabled":true,"endpoint":"","newt_id":"","newt_secret":""}' >"$test_root/config/config.json"
 run() { ONEKVM_EXTENSION_CONFIG="$test_root/config" ONEKVM_EXTENSION_DATA="$test_root/data" "$binary" --controller; }
 printf '%s' '{"event":"enable","extension_id":"pangolin","enabled":true}' | run | grep -q '"type":"remove_all"'
@@ -26,6 +27,7 @@ ONEKVM_EXTENSION_CONFIG="$test_root/config" ONEKVM_EXTENSION_DATA="$test_root/da
 ONEKVM_NEWT="$test_root/bin/newt" \
     "$test_root/bin/onekvm-pangolin-controller" --run
 grep -q -- "--config-file" "$test_root/data/args"
-grep -q 'pangolin.example.com' "$test_root/data/config.json"
-grep -q '"id":"site1"' "$test_root/data/config.json"
-[ "$(stat -c '%a' "$test_root/data/config.json")" = 600 ]
+grep -q 'pangolin.example.com' "$test_root/sockets/generated/config.json"
+grep -q '"id":"site1"' "$test_root/sockets/generated/config.json"
+[ "$(stat -c '%a' "$test_root/sockets/generated/config.json")" = 600 ]
+[ ! -e "$test_root/data/config.json" ]
